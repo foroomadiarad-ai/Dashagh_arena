@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Legend Arena - Pixel MOBA</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#101827;color:#f5f7ff;font-family:Tahoma,Arial;display:flex;justify-content:center;min-height:100vh}
+#app{width:min(100vw,900px);padding:12px;display:flex;flex-direction:column;gap:10px}
+header{display:flex;justify-content:space-between;align-items:center;background:#1c2940;border:2px solid #405579;padding:10px 14px;border-radius:10px}
+h1{font-size:20px;margin:0;color:#ffe08a}.sub{font-size:11px;color:#aab8d2}
+#select{background:#1c2940;border:2px solid #405579;border-radius:10px;padding:12px}
+.heroes{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.hero{background:#263854;border:2px solid #52698c;color:white;border-radius:8px;padding:9px 4px;cursor:pointer;font-weight:bold;min-width:0}
+.hero.sel{border-color:#ffdc76;background:#405276}
+.hero .emoji{font-size:27px;display:block;margin-bottom:5px}
+.hero small{display:block;color:#c5d2e8;font-size:10px;margin-top:4px;font-weight:normal}
+button{font-family:inherit;touch-action: manipulation}
+#start{margin-top:10px;width:100%;padding:12px;border:0;border-radius:8px;background:#e8b94f;color:#241a08;font-weight:bold;font-size:16px}
+#gamewrap{position:relative;border:3px solid #53688b;border-radius:10px;overflow:hidden;background:#182b28}
+canvas{display:block;width:100%;height:auto;image-rendering:pixelated;touch-action:none}
+#hud{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:12px;background:#1c2940;padding:9px;border-radius:8px}
+.controls{display:flex;justify-content:space-between;align-items:center;gap:15px}
+.pad{display:grid;grid-template-columns:42px 42px 42px;grid-template-rows:42px 42px 42px;gap:3px}
+.pad button,.skill{background:#344968;color:white;border:2px solid #7186a8;border-radius:9px;font-size:17px}
+.pad button:nth-child(1){grid-column:2;grid-row:1}.pad button:nth-child(2){grid-column:1;grid-row:2}.pad button:nth-child(3){grid-column:2;grid-row:2}.pad button:nth-child(4){grid-column:3;grid-row:2}.pad button:nth-child(5){grid-column:2;grid-row:3}
+.skill{width:112px;min-height:68px;background:#7650a7;border-color:#c49cff;font-weight:bold;font-size:13px}
+.skill:disabled{opacity:.55}
+.note{font-size:11px;color:#aab8d2;text-align:center;line-height:1.8}
+#message{font-size:12px;color:#ffe08a;text-align:center;min-height:18px}
+@media(min-width:650px){.controls{justify-content:center;gap:80px}}
+</style>
+</head>
+<body><main id="app">
+<header><div><h1>LEGEND ARENA</h1><div class="sub">Pixel MOBA • نسخه آزمایشی قابل بازی</div></div><div>⚔️ <b>۵ در ۵</b></div></header>
+<section id="select">
+<b>قهرمانت را انتخاب کن</b>
+<div class="heroes" id="heroes">
+<button class="hero sel" data-hero="angel"><span class="emoji">👼</span>آزرائل<small>درمان و موج نور</small></button>
+<button class="hero" data-hero="warrior"><span class="emoji">🛡️</span>دراگون<small>یورش و ضربه سنگین</small></button>
+<button class="hero" data-hero="demon"><span class="emoji">😈</span>مالگور<small>گلوله آتشین انفجاری</small></button>
+<button class="hero" data-hero="elf"><span class="emoji">🏹</span>اِلایرا<small>سه تیر سریع</small></button>
+</div>
+<button id="start">شروع نبرد</button>
+</section>
+<div id="hud"><span id="hp">❤️ جان: 100</span><span id="score">⭐ امتیاز: 0</span><span id="wave">👾 موج: 1</span><span id="heroName">قهرمان: آزرائل</span></div>
+<div id="gamewrap"><canvas id="c" width="480" height="320"></canvas></div>
+<div class="controls"><div class="pad">
+<button data-dir="up" aria-label="بالا">▲</button><button data-dir="left" aria-label="چپ">◀</button><button data-dir="stop" aria-label="حمله">⚔</button><button data-dir="right" aria-label="راست">▶</button><button data-dir="down" aria-label="پایین">▼</button></div>
+<button class="skill" id="skill">قدرت ویژه<br><span id="skillName">موج نور</span><br><span id="cooldown">آماده</span></button></div>
+<div id="message">قهرمانت را انتخاب کن و شروع نبرد را بزن.</div>
+<div class="note">با دکمه‌های جهت‌دار حرکت کن؛ دکمه ⚔ حمله معمولی است و دکمه قدرت ویژه، مهارت مخصوص هر قهرمان را اجرا می‌کند.</div>
+</main>
+<script>
+const c=document.getElementById('c'),ctx=c.getContext('2d');
+const $=id=>document.getElementById(id);
+let hero='angel',running=false,keys={},score=0,wave=1,hp=100;
+let player={x:95,y:160,r:10},enemies=[],shots=[],effects=[],skillCooldown=0,lastTime=0;
+const heroes={
+ angel:{name:'آزرائل',color:'#f5df79',skill:'موج نور'},
+ warrior:{name:'دراگون',color:'#7fc3e8',skill:'یورش اژدها'},
+ demon:{name:'مالگور',color:'#e56a63',skill:'گلوله آتشین'},
+ elf:{name:'اِلایرا',color:'#79d68c',skill:'باران تیر'}
+};
+function setHero(id){
+ hero=id;
+ document.querySelectorAll('.hero').forEach(b=>b.classList.toggle('sel',b.dataset.hero===id));
+ $('heroName').textContent='قهرمان: '+heroes[id].name;
+ $('skillName').textContent=heroes[id].skill;
+}
+document.querySelectorAll('.hero').forEach(b=>b.onclick=()=>setHero(b.dataset.hero));
+function spawn(){
+ enemies=[];
+ for(let i=0;i<Math.min(3+wave,9);i++) enemies.push({x:330+Math.random()*120,y:25+Math.random()*270,h:2+Math.floor(wave/2),max:2+Math.floor(wave/2),speed:.42+Math.min(wave*.025,.25)});
+}
+$('start').onclick=()=>{
+ $('select').style.display='none';running=true;score=0;hp=100;wave=1;skillCooldown=0;
+ player={x:95,y:160,r:10};shots=[];effects=[];spawn();lastTime=performance.now();requestAnimationFrame(loop);
+};
+function rect(x,y,w,h,color){ctx.fillStyle=color;ctx.fillRect(Math.round(x),Math.round(y),w,h)}
+function drawHero(){
+ const x=Math.round(player.x),y=Math.round(player.y);
+ // ground shadow
+ rect(x-9,y+9,18,3,'#111a20');
+ if(hero==='angel'){
+   // glowing wings, robe, halo and staff
+   rect(x-15,y-4,5,12,'#e9f4ff');rect(x+10,y-4,5,12,'#e9f4ff');
+   rect(x-12,y-7,24,17,'#f5df79');rect(x-8,y-12,16,8,'#f4cfa8');
+   rect(x-6,y-17,12,3,'#ffe98d');rect(x-4,y-15,8,2,'#fff7c9');
+   rect(x+10,y-14,3,22,'#b7d7ff');rect(x+8,y-17,7,5,'#fff2a1');
+   rect(x-5,y-10,2,2,'#34445c');rect(x+3,y-10,2,2,'#34445c');
+ }else if(hero==='warrior'){
+   // broad armored body, helmet horns, shield and sword
+   rect(x-10,y-8,20,18,'#397da8');rect(x-7,y-14,14,8,'#9ccde7');
+   rect(x-5,y-17,10,4,'#d7efff');rect(x-12,y-4,5,12,'#b5d9ec');
+   rect(x+7,y-5,8,11,'#d2e6f4');rect(x+14,y-13,3,22,'#e8f4ff');
+   rect(x-4,y-9,3,3,'#17344b');rect(x+2,y-9,3,3,'#17344b');
+ }else if(hero==='demon'){
+   // horns, dark body, ember core and tail
+   rect(x-9,y-8,18,19,'#7c293e');rect(x-7,y-14,14,9,'#d85c62');
+   rect(x-9,y-18,4,8,'#f2a05c');rect(x+5,y-18,4,8,'#f2a05c');
+   rect(x-4,y-8,8,7,'#ffb34e');rect(x+8,y+5,9,3,'#a83b45');rect(x+14,y+2,4,6,'#e56a63');
+   rect(x-4,y-11,2,3,'#fff0a0');rect(x+2,y-11,2,3,'#fff0a0');
+ }else{
+   // elf hood, green tunic, bow and pointed ears
+   rect(x-8,y-8,16,19,'#327c50');rect(x-7,y-15,14,9,'#8bcf83');
+   rect(x-13,y-10,6,3,'#b4e89a');rect(x+7,y-10,6,3,'#b4e89a');
+   rect(x-6,y-18,12,5,'#3e995f');rect(x-3,y-11,2,2,'#24402f');rect(x+2,y-11,2,2,'#24402f');
+   // bow
+   ctx.strokeStyle='#e6c27a';ctx.lineWidth=2;ctx.beginPath();ctx.arc(x+13,y,10,-Math.PI/2,Math.PI/2);ctx.stroke();
+   rect(x+12,y-1,4,2,'#f4e3b2');
+ }
+}
+function draw(){
+ rect(0,0,480,320,'#24453b');
+ for(let y=0;y<320;y+=16)for(let x=0;x<480;x+=16)rect(x,y,15,15,((x+y)/16)%2?'#294b40':'#2b5043');
+ rect(0,139,480,42,'#9b895d');rect(0,143,480,34,'#c2ad77');
+ rect(22,126,24,66,'#5379ad');rect(430,126,26,66,'#8c4545');
+ ctx.fillStyle='#d9e8ff';ctx.font='10px monospace';ctx.fillText('ALLY',18,119);ctx.fillText('ENEMY',420,119);
+ drawHero();
+ enemies.forEach(e=>{
+   rect(e.x-7,e.y-7,14,14,'#291a27');rect(e.x-6,e.y-6,12,12,'#d85c62');
+   rect(e.x-3,e.y-2,2,2,'#fff');rect(e.x+2,e.y-2,2,2,'#fff');
+   rect(e.x-8,e.y-12,16,3,'#1b1b1b');rect(e.x-8,e.y-12,16*(e.h/e.max),3,'#76d66f');
+ });
+ shots.forEach(s=>{ctx.fillStyle=s.color||'#ffe47a';ctx.beginPath();ctx.arc(s.x,s.y,s.r||3,0,Math.PI*2);ctx.fill()});
+ effects.forEach(e=>{
+   ctx.globalAlpha=Math.max(0,e.life/e.maxLife);ctx.strokeStyle=e.color;ctx.lineWidth=e.width||3;
+   ctx.beginPath();ctx.arc(e.x,e.y,e.radius*(1-e.life/e.maxLife*.25),0,Math.PI*2);ctx.stroke();ctx.globalAlpha=1;
+ });
+}
+function nearest(){return enemies.slice().sort((a,b)=>Math.hypot(a.x-player.x,a.y-player.y)-Math.hypot(b.x-player.x,b.y-player.y))[0]}
+function damageEnemy(e,amount){if(!enemies.includes(e))return;e.h-=amount;if(e.h<=0){enemies.splice(enemies.indexOf(e),1);score+=10}}
+function attack(){
+ if(!running)return;
+ const t=nearest();if(!t)return;
+ const dx=t.x-player.x,dy=t.y-player.y,d=Math.hypot(dx,dy)||1;
+ const color=hero==='demon'?'#ff8b45':hero==='elf'?'#b8f58a':hero==='warrior'?'#d7f0ff':'#fff0a1';
+ shots.push({x:player.x,y:player.y,vx:dx/d*(hero==='elf'?6:5),vy:dy/d*(hero==='elf'?6:5),color,r:hero==='demon'?4:3,damage:hero==='warrior'?2:1});
+}
+function useSkill(){
+ if(!running||skillCooldown>0)return;
+ const t=nearest();
+ if(hero==='angel'){
+   hp=Math.min(100,hp+25);
+   enemies.slice().forEach(e=>{if(Math.hypot(e.x-player.x,e.y-player.y)<100)damageEnemy(e,2)});
+   effects.push({x:player.x,y:player.y,radius:100,life:24,maxLife:24,color:'#fff0a1',width:5});
+   $('message').textContent='موج نور: جان بازیابی شد و دشمنان نزدیک آسیب دیدند.';
+   skillCooldown=8;
+ }else if(hero==='warrior'){
+   if(t){
+     const dx=t.x-player.x,dy=t.y-player.y,d=Math.hypot(dx,dy)||1;
+     player.x=Math.max(15,Math.min(465,player.x+dx/d*58));player.y=Math.max(18,Math.min(302,player.y+dy/d*58));
+   }
+   enemies.slice().forEach(e=>{if(Math.hypot(e.x-player.x,e.y-player.y)<78)damageEnemy(e,3)});
+   effects.push({x:player.x,y:player.y,radius:78,life:20,maxLife:20,color:'#a8e5ff',width:6});
+   $('message').textContent='یورش اژدها: جهش به جلو و ضربه سنگین اطراف.';
+   skillCooldown=9;
+ }else if(hero==='demon'){
+   if(t){
+     const dx=t.x-player.x,dy=t.y-player.y,d=Math.hypot(dx,dy)||1;
+     shots.push({x:player.x,y:player.y,vx:dx/d*3.6,vy:dy/d*3.6,color:'#ff6b35',r:7,damage:3,splash:42});
+   }
+   $('message').textContent='گلوله آتشین: پرتابه انفجاری به سمت نزدیک‌ترین دشمن.';
+   skillCooldown=10;
+ }else{
+   if(t){
+     const dx=t.x-player.x,dy=t.y-player.y,d=Math.hypot(dx,dy)||1;
+     for(let i=-1;i<=1;i++){
+       const a=Math.atan2(dy,dx)+i*.18;
+       shots.push({x:player.x,y:player.y,vx:Math.cos(a)*7,vy:Math.sin(a)*7,color:'#b8f58a',r:3,damage:2,pierce:true});
+     }
+   }
+   $('message').textContent='باران تیر: سه تیر سریع و قدرتمند شلیک شد.';
+   skillCooldown=8;
+ }
+}
+function move(dt){
+ let dx=0,dy=0;if(keys.left)dx--;if(keys.right)dx++;if(keys.up)dy--;if(keys.down)dy++;
+ const norm=Math.hypot(dx,dy)||1;player.x=Math.max(12,Math.min(468,player.x+dx/norm*2.7*dt));player.y=Math.max(16,Math.min(304,player.y+dy/norm*2.7*dt));
+ enemies.forEach(e=>{let vx=player.x-e.x,vy=player.y-e.y,d=Math.hypot(vx,vy)||1;e.x+=vx/d*e.speed*dt;e.y+=vy/d*e.speed*dt;if(d<18&&Math.random()<.018*dt)hp-=2});
+ shots.forEach(s=>{s.x+=s.vx*dt;s.y+=s.vy*dt});
+ for(let i=shots.length-1;i>=0;i--){
+   const s=shots[i];let hit=false;
+   for(let j=enemies.length-1;j>=0;j--){
+     const e=enemies[j];
+     if(Math.hypot(e.x-s.x,e.y-s.y)<(s.r||3)+8){
+       if(s.splash){enemies.slice().forEach(other=>{if(Math.hypot(other.x-s.x,other.y-s.y)<s.splash)damageEnemy(other,s.damage)});effects.push({x:s.x,y:s.y,radius:s.splash,life:15,maxLife:15,color:'#ff8b45',width:5})}
+       else damageEnemy(e,s.damage||1);
+       hit=true;if(!s.pierce)break;
+     }
+   }
+   if(hit&&!s.pierce)shots.splice(i,1);
+ }
+ shots=shots.filter(s=>s.x<495&&s.x>-15&&s.y>-15&&s.y<335);
+ effects.forEach(e=>e.life--);effects=effects.filter(e=>e.life>0);
+ if(enemies.length===0){wave++;spawn();$('message').textContent='موج '+wave+' شروع شد!'}
+ if(hp<=0){running=false;hp=0;$('message').textContent='نبرد تمام شد! امتیاز: '+score;$('select').style.display='block'}
+ $('hp').textContent='❤️ جان: '+Math.max(0,hp);$('score').textContent='⭐ امتیاز: '+score;$('wave').textContent='👾 موج: '+wave;
+}
+function loop(now){
+ if(!running)return;
+ const dt=Math.min(2,(now-lastTime)/16.67||1);lastTime=now;
+ if(skillCooldown>0)skillCooldown=Math.max(0,skillCooldown-dt/60);
+ move(dt);draw();
+ $('cooldown').textContent=skillCooldown>0?Math.ceil(skillCooldown)+' ثانیه':'آماده';
+ $('skill').disabled=skillCooldown>0;
+ requestAnimationFrame(loop);
+}
+$('skill').onclick=useSkill;
+document.querySelectorAll('[data-dir]').forEach(b=>{
+ let d=b.dataset.dir;
+ b.addEventListener('pointerdown',e=>{e.preventDefault();if(d==='stop'){attack();return}keys[d]=true});
+ ['pointerup','pointerleave','pointercancel'].forEach(ev=>b.addEventListener(ev,()=>keys[d]=false));
+});
+window.addEventListener('keydown',e=>{let k=e.key.toLowerCase();if(k==='arrowup'||k==='w')keys.up=true;if(k==='arrowdown'||k==='s')keys.down=true;if(k==='arrowleft'||k==='a')keys.left=true;if(k==='arrowright'||k==='d')keys.right=true;if(k===' ')attack()});
+window.addEventListener('keyup',e=>{let k=e.key.toLowerCase();if(k==='arrowup'||k==='w')keys.up=false;if(k==='arrowdown'||k==='s')keys.down=false;if(k==='arrowleft'||k==='a')keys.left=false;if(k==='arrowright'||k==='d')keys.right=false});
+draw();
+</script></body></html>
